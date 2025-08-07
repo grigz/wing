@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom font */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            overflow: hidden; /* Prevents scrollbars from appearing during animation */
+        }
+        /* Style for the range slider thumb */
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            background: #3b82f6; /* blue-500 */
+            cursor: pointer;
+            border-radius: 50%;
+            margin-top: -6px;
+        }
+        input[type=range]::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            background: #3b82f6;
+            cursor: pointer;
+            border-radius: 50%;
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white flex flex-col md:flex-row h-screen antialiased">
+
+    <!-- Main Simulation Canvas -->
+    <main class="w-full md:w-2/3 h-1/2 md:h-full bg-gray-800 flex items-center justify-center p-4">
+        <canvas id="simulationCanvas" class="rounded-lg shadow-2xl bg-sky-900"></canvas>
+    </main>
+
+    <!-- Controls and Information Panel -->
+    <aside class="w-full md:w-1/3 h-1/2 md:h-full p-6 bg-gray-900 overflow-y-auto">
+        <h1 class="text-3xl font-bold text-blue-400 mb-1">Airfoil Simulator</h1>
+        <p class="text-gray-400 mb-6">An Interactive Demo of Bernoulli's Principle</p>
+
+        <!-- Interactive Controls -->
+        <div class="space-y-6 bg-gray-800 p-4 rounded-lg shadow-inner">
+            <!-- Airspeed Slider -->
+            <div>
+                <label for="airspeed" class="block text-sm font-medium text-gray-300">Airspeed</label>
+                <div class="flex items-center space-x-4">
+                    <input id="airspeed" type="range" min="10" max="100" value="50" class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer">
+                    <span id="airspeedValue" class="font-mono text-blue-300 w-16 text-center">50 m/s</span>
+                </div>
+            </div>
+            <!-- Angle of Attack Slider -->
+            <div>
+                <label for="angle" class="block text-sm font-medium text-gray-300">Angle of Attack</label>
+                 <div class="flex items-center space-x-4">
+                    <input id="angle" type="range" min="-10" max="25" value="5" class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer">
+                    <span id="angleValue" class="font-mono text-blue-300 w-16 text-center">5°</span>
+                </div>
+            </div>
+            <!-- Camber Slider -->
+            <div>
+                <label for="camber" class="block text-sm font-medium text-gray-300">Wing Camber (Curvature)</label>
+                 <div class="flex items-center space-x-4">
+                    <input id="camber" type="range" min="0" max="20" value="10" class="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer">
+                    <span id="camberValue" class="font-mono text-blue-300 w-16 text-center">10%</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Information Display -->
+        <div class="mt-6 bg-gray-800 p-4 rounded-lg shadow-inner">
+            <h2 class="text-lg font-semibold text-blue-400 mb-3">Simulation Data</h2>
+            <div class="flex justify-between items-center">
+                <span class="text-gray-300">Calculated Lift Force:</span>
+                <span id="liftForce" class="font-mono text-2xl text-green-400">0 N</span>
+            </div>
+             <div class="mt-4">
+                <h3 class="text-md font-semibold text-gray-300 mb-2">Pressure Key:</h3>
+                <div class="flex items-center space-x-4">
+                    <div class="w-4 h-4 rounded-full bg-red-500"></div><span class="text-sm">High Pressure</span>
+                    <div class="w-4 h-4 rounded-full bg-blue-500"></div><span class="text-sm">Low Pressure</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Explanation -->
+        <div class="mt-6 text-gray-400 text-sm space-y-3">
+            <h2 class="text-lg font-semibold text-blue-400">How it Works</h2>
+            <p><strong class="text-white">Bernoulli's Principle:</strong> As a fluid's speed increases, its pressure decreases.</p>
+            <p>The curved top surface (<strong class="text-white">camber</strong>) of the wing forces air to travel a longer distance, making it move faster than the air below. This creates lower pressure above the wing and higher pressure below it.</p>
+            <p>This pressure difference generates an upward force called <strong class="text-white">Lift</strong>. Increasing <strong class="text-white">airspeed</strong>, <strong class="text-white">camber</strong>, or the <strong class="text-white">angle of attack</strong> (up to a point) increases this effect and generates more lift.</p>
+        </div>
+    </aside>
+
+    <script>
+        // --- Canvas and Simulation Setup ---
+        const canvas = document.getElementById('simulationCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // --- DOM Element References ---
+        const airspeedSlider = document.getElementById('airspeed');
+        const angleSlider = document.getElementById('angle');
+        const camberSlider = document.getElementById('camber');
+        const airspeedValue = document.getElementById('airspeedValue');
+        const angleValue = document.getElementById('angleValue');
+        const camberValue = document.getElementById('camberValue');
+        const liftForceDisplay = document.getElementById('liftForce');
+
+        let particles = [];
+        const numParticles = 200;
+
+        // --- Simulation Parameters ---
+        let simParams = {
+            airspeed: 50,
+            angle: 5,
+            camber: 0.1, // As a factor
+        };
+
+        // --- Canvas Sizing ---
+        function resizeCanvas() {
+            const container = canvas.parentElement;
+            const size = Math.min(container.clientWidth, container.clientHeight) * 0.9;
+            canvas.width = size;
+            canvas.height = size * 0.6; // Widescreen aspect ratio
+            createParticles(); // Re-initialize particles on resize
+        }
+
+        // --- Particle Creation ---
+        function createParticles() {
+            particles = [];
+            for (let i = 0; i < numParticles; i++) {
+                particles.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * canvas.height,
+                    history: []
+                });
+            }
+        }
+
+        // --- Airfoil Drawing Function ---
+        function drawAirfoil(camberFactor, angle) {
+            ctx.save();
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const chord = canvas.width * 0.6; // Wing width
+
+            // Translate and rotate canvas to draw the airfoil at an angle
+            ctx.translate(centerX, centerY);
+            ctx.rotate(-angle * Math.PI / 180); // Convert degrees to radians
+            ctx.translate(-centerX, -centerY);
+
+            const startX = centerX - chord / 2;
+            const endX = centerX + chord / 2;
+
+            // Top surface (curved)
+            ctx.beginPath();
+            ctx.moveTo(startX, centerY);
+            // The control point's Y position is determined by camber
+            const controlY = centerY - chord * camberFactor;
+            ctx.quadraticCurveTo(centerX, controlY, endX, centerY);
+
+            // Bottom surface (flatter)
+            ctx.quadraticCurveTo(centerX, centerY + chord * 0.02, startX, centerY);
+            
+            ctx.fillStyle = '#e5e7eb'; // gray-200
+            ctx.fill();
+            ctx.strokeStyle = '#9ca3af'; // gray-400
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            
+            ctx.restore();
+        }
+
+        // --- Particle and Flow Logic ---
+        function updateAndDrawParticles() {
+            const chord = canvas.width * 0.6;
+            const airfoilTop = (canvas.height / 2) - (chord * simParams.camber);
+            const airfoilBottom = canvas.height / 2;
+
+            particles.forEach(p => {
+                let speed = simParams.airspeed / 20;
+                let pressureColor = '#888'; // Default color
+
+                // Simplified check for particle position relative to the wing
+                const wingY = canvas.height / 2;
+                const wingXStart = canvas.width/2 - chord/2;
+                const wingXEnd = canvas.width/2 + chord/2;
+
+                // This is a simplified model for demonstration
+                if (p.x > wingXStart && p.x < wingXEnd && p.y > wingY - 70 && p.y < wingY + 70) {
+                    const normalizedY = (p.y - (wingY - 70)) / 140; // 0 to 1
+                    const angleRad = -simParams.angle * Math.PI / 180;
+                    const rotatedY = Math.sin(angleRad) * (p.x - canvas.width/2) + Math.cos(angleRad) * (p.y - canvas.height/2) + canvas.height/2;
+
+                    if (rotatedY < wingY) { // Above the wing
+                        speed *= (1.5 + simParams.camber);
+                        pressureColor = '#3b82f6'; // Low pressure (blue)
+                    } else { // Below the wing
+                        speed *= 0.8;
+                        pressureColor = '#ef4444'; // High pressure (red)
+                    }
+                }
+                
+                p.x -= speed;
+                
+                // Add to history for trail effect
+                p.history.push({x: p.x, y: p.y});
+                if(p.history.length > 15) {
+                    p.history.shift();
+                }
+
+                // Reset particle when it goes off-screen
+                if (p.x < 0) {
+                    p.x = canvas.width;
+                    p.y = Math.random() * canvas.height;
+                    p.history = [];
+                }
+
+                // Draw trail
+                ctx.beginPath();
+                ctx.moveTo(p.history[0].x, p.history[0].y);
+                for(let i = 1; i < p.history.length; i++) {
+                    ctx.lineTo(p.history[i].x, p.history[i].y);
+                }
+                ctx.strokeStyle = pressureColor;
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+            });
+        }
+        
+        // --- Lift Calculation ---
+        function calculateLift() {
+            // Simplified formula for demonstration purposes
+            const liftCoefficient = (simParams.angle * 0.1) + (simParams.camber * 2);
+            const dynamicPressure = 0.5 * 1.225 * Math.pow(simParams.airspeed, 2); // 1.225 is air density
+            const wingArea = 10; // Assume a constant wing area
+            
+            let lift = liftCoefficient * dynamicPressure * wingArea;
+            if (lift < 0) lift = 0; // Lift can't be negative in this model
+
+            liftForceDisplay.textContent = `${Math.round(lift).toLocaleString()} N`;
+        }
+
+        // --- Main Animation Loop ---
+        function animate() {
+            // Clear the canvas
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Update and draw simulation elements
+            updateAndDrawParticles();
+            drawAirfoil(simParams.camber, simParams.angle);
+            
+            // Request the next frame
+            requestAnimationFrame(animate);
+        }
+
+        // --- Event Listeners for Controls ---
+        airspeedSlider.addEventListener('input', (e) => {
+            simParams.airspeed = parseFloat(e.target.value);
+            airspeedValue.textContent = `${simParams.airspeed} m/s`;
+            calculateLift();
+        });
+
+        angleSlider.addEventListener('input', (e) => {
+            simParams.angle = parseFloat(e.target.value);
+            angleValue.textContent = `${simParams.angle}°`;
+            calculateLift();
+        });
+
+        camberSlider.addEventListener('input', (e) => {
+            simParams.camber = parseFloat(e.target.value) / 100;
+            camberValue.textContent = `${Math.round(simParams.camber * 100)}%`;
+            calculateLift();
+        });
+
+        // --- Initial Setup ---
+        window.addEventListener('resize', resizeCanvas);
+        
+        // Initial call to set everything up
+        resizeCanvas();
+        calculateLift();
+        animate();
+
+    </script>
+</body>
+</html>
