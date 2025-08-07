@@ -221,15 +221,17 @@
                     p.history = [];
                 }
 
-                // Draw trail
-                ctx.beginPath();
-                ctx.moveTo(p.history[0].x, p.history[0].y);
-                for(let i = 1; i < p.history.length; i++) {
-                    ctx.lineTo(p.history[i].x, p.history[i].y);
+                // Draw trail only if there is a history to draw from
+                if (p.history.length > 1) {
+                    ctx.beginPath();
+                    ctx.moveTo(p.history[0].x, p.history[0].y);
+                    for(let i = 1; i < p.history.length; i++) {
+                        ctx.lineTo(p.history[i].x, p.history[i].y);
+                    }
+                    ctx.strokeStyle = pressureColor;
+                    ctx.lineWidth = 1.5;
+                    ctx.stroke();
                 }
-                ctx.strokeStyle = pressureColor;
-                ctx.lineWidth = 1.5;
-                ctx.stroke();
             });
         }
         
